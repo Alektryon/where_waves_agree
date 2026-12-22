@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where Waves Agree</title>
+<meta name="claude:search" content="A generative pond toy. Drop pebbles into dark water, and small glowing creatures are born only where two ripples agree with each other. Each has a name, a note and a short life. An interactive artificial life and wave interference toy.">
+<style>
+:root{--ink:#06131a;--foam:#d9f3ea;--dim:#7fa8a6}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--foam);overflow:hidden;font:15px/1.45 Georgia,'Times New Roman',serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+header{position:fixed;left:18px;top:14px;right:18px;pointer-events:none}
+h1{margin:0;font-weight:400;font-style:italic;font-size:26px}
+p{margin:2px 0;color:var(--dim);max-width:34em}
+#card{position:fixed;left:18px;bottom:62px;right:18px;pointer-events:none;min-height:3em;white-space:pre-line}
+nav{position:fixed;left:18px;bottom:16px;display:flex;gap:10px}
+button{font:inherit;color:var(--foam);background:#0d2630cc;border:1px solid #2c5560;border-radius:20px;padding:5px 14px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--foam)}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A dark pond. Tap to drop pebbles."></canvas>
+<header>
+<h1>Where Waves Agree</h1>
+<p>Drop pebbles. One ripple alone makes nothing. Where two meet in step, something may be born.</p>
+</header>
+<div id="card" aria-live="polite"></div>
+<nav>
+<button id="snd" aria-pressed="false">Let them sing</button>
+<button id="still">Still the water</button>
+</nav>
+<script>
+const cv=document.getElementById('c'),cx=cv.getContext('2d'),card=document.getElementById('card');
+const water=document.createElement('canvas'),wx=water.getContext('2d');
+let W,H,S,gw,gh,img,pebbles=[],folk=[],sparks=[],gone=[],t=0,last=performance.now(),touched=false,chosen=null,audio=null,singing=false,nextAuto=0.3,msgUntil=0;
+const SPEED=38,K=0.55,LIFE=13,CELL=4;
+function size(){
+  const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);
+  S=Math.max(CELL,Math.sqrt(W*H/30000));gw=Math.ceil(W/S);gh=Math.ceil(H/S);water.width=gw;water.height=gh;img=wx.createImageData(gw,gh);
+}
+size();addEventListener('resize',size);
+function drop(x,y){pebbles.push({x,y,born:t});if(pebbles.length>9)pebbles.shift();}
+// height of one pebble's ripple at a point
+function ripple(p,x,y){
+  const age=t-p.born,r=Math.hypot(x-p.x,y-p.y),behind=age*SPEED-r;
+  if(behind<0||behind>150||age>LIFE)return 0;
+  const edge=Math.min(1,behind/10)*(1-behind/150);
+  return Math.cos(behind*K*0.62)*edge*(1-age/LIFE)/Math.sqrt(1+r/90);
+}
+function sense(x,y){
+  let sum=0,up=0,down=0;
+  for(const p of pebbles){const v=ripple(p,x,y);sum+=v;if(v>0.14)up++;else if(v<-0.14)down++;}
+  return{sum,agree:Math.max(up,down)};
+}
+const A=['o','mi','ru','sel','ta','ne','vy','lo','qua','ish','um','be','fen','a'],B=['la','ri','nu','th','mo','sai','el','wen','ka','oo','li','dra'];
+const pick=a=>a[Math.random()*a.length|0];
+const SCALE=[220,247.5,293.7,330,370,440,495,587.3,660,740];
+function sing(f,len,vol){
+  if(!singing||!audio)return;
+  const o=audio.createOscillator(),g=audio.createGain(),n=audio.currentTime;
+  o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(vol,n+0.03);g.gain.exponentialRampToValueAtTime(0.0001,n+len);
+  o.connect(g).connect(audio.destination);o.start(n);o.stop(n+len);
+}
+function birth(x,y,n){
+  let name=pick(A)+pick(B)+(Math.random()<0.4?pick(B):'');name=name[0].toUpperCase()+name.slice(1);
+  const f=SCALE[Math.min(9,(1-y/H)*10|0)];
+  folk.push({x,y,vx:0,vy:0,name,parents:n,f,born:t,e:2.2,a:Math.random()*7,hue:150+Math.random()*130,trail:[]});
+  for(let i=0;i<10;i++){const a=i/10*6.283;sparks.push({x,y,vx:Math.cos(a)*30,vy:Math.sin(a)*30,l:1});}
+  sing(f,1.4,0.08);
+}
+function step(dt){
+  t+=dt;
+  pebbles=pebbles.filter(p=>t-p.born<LIFE);
+  if(!touched&&t>nextAuto){drop(W*(0.2+Math.random()*0.6),H*(0.25+Math.random()*0.5));nextAuto=t+1.6+Math.random()*2.5;}
+  if(folk.length<24)for(let i=0;i<60;i++){
+    const x=20+Math.random()*(W-40),y=20+Math.random()*(H-40),s=sense(x,y);
+    if(s.agree>=2&&Math.abs(s.sum)>0.45&&Math.random()<dt*9&&folk.every(c=>Math.hypot(c.x-x,c.y-y)>60)){birth(x,y,s.agree);break;}
+  }
+  for(const c of folk){
+    const s=sense(c.x,c.y),h=Math.abs(s.sum),d=6;
+    const gx=Math.abs(sense(c.x+d,c.y).sum)-Math.abs(sense(c.x-d,c.y).sum),gy=Math.abs(sense(c.x,c.y+d).sum)-Math.abs(sense(c.x,c.y-d).sum);
+    c.a+=(Math.random()-0.5)*dt*4;
+    c.vx+=(gx*160+Math.cos(c.a)*14)*dt;c.vy+=(gy*160+Math.sin(c.a)*14)*dt;
+    c.vx*=1-dt*1.2;c.vy*=1-dt*1.2;c.x+=c.vx*dt;c.y+=c.vy*dt;
+    if(c.x<8||c.x>W-8){c.vx*=-1;c.a=Math.PI-c.a;c.x=Math.max(8,Math.min(W-8,c.x));}
+    if(c.y<8||c.y>H-8){c.vy*=-1;c.a=-c.a;c.y=Math.max(8,Math.min(H-8,c.y));}
+    c.e=Math.min(8,c.e+(h>0.3?h*1.6:-0.22)*dt);
+    c.trail.push([c.x,c.y]);if(c.trail.length>22)c.trail.shift();
+  }
+  folk=folk.filter(c=>{
+    if(c.e>0&&t-c.born<50)return true;
+    gone.push(c);if(chosen===c)chosen=null;
+    say(c.name+' has gone back into the water, after '+Math.round(t-c.born)+' seconds.',4);sing(c.f/2,2,0.05);
+    for(let i=0;i<14;i++)sparks.push({x:c.x,y:c.y,vx:(Math.random()-0.5)*24,vy:(Math.random()-0.5)*24,l:1.6});
+    return false;
+  });
+  for(const s of sparks){s.x+=s.vx*dt;s.y+=s.vy*dt;s.l-=dt;}
+  sparks=sparks.filter(s=>s.l>0);
+}
+function say(text,secs){if(chosen)return;card.textContent=text;msgUntil=t+secs;}
+function paint(){
+  const d=img.data;
+  for(let j=0,k=0;j<gh;j++)for(let i=0;i<gw;i++,k+=4){
+    const x=i*S,y=j*S;let v=0;for(const p of pebbles)v+=ripple(p,x,y);
+    const up=Math.max(0,v),dn=Math.max(0,-v),glow=up*up;
+    d[k]=6+glow*60;d[k+1]=19+up*120+glow*70-dn*12;d[k+2]=26+up*125+glow*60-dn*14;d[k+3]=255;
+  }
+  wx.putImageData(img,0,0);cx.drawImage(water,0,0,gw*S,gh*S);
+  for(const s of sparks){cx.fillStyle='rgba(217,243,234,'+Math.min(1,s.l)+')';cx.fillRect(s.x,s.y,2,2);}
+  for(const c of folk){
+    const vigor=Math.min(1,c.e/2),r=3+Math.min(4,c.e*0.6),face=Math.atan2(c.vy,c.vx),col=a=>'hsla('+c.hue+',80%,76%,'+a+')';
+    cx.lineCap='round';
+    for(let i=1;i<c.trail.length;i++){cx.strokeStyle=col(i/c.trail.length*0.5*vigor);cx.lineWidth=i/c.trail.length*r;cx.beginPath();cx.moveTo(...c.trail[i-1]);cx.lineTo(...c.trail[i]);cx.stroke();}
+    // one pair of fins for each wave that agreed to make it
+    cx.strokeStyle=col(0.85*vigor);cx.lineWidth=1.2;
+    for(let n=0;n<c.parents;n++)for(const side of[-1,1]){
+      const a=face+side*(1.2+n*0.55)+Math.sin(t*6+n)*0.3*side;
+      cx.beginPath();cx.moveTo(c.x,c.y);cx.quadraticCurveTo(c.x+Math.cos(a)*r*2,c.y+Math.sin(a)*r*2,c.x+Math.cos(a+side*0.6)*r*2.8,c.y+Math.sin(a+side*0.6)*r*2.8);cx.stroke();
+    }
+    cx.shadowBlur=14;cx.shadowColor=col(1);cx.fillStyle=col(0.4+0.6*vigor);cx.beginPath();cx.arc(c.x,c.y,r,0,7);cx.fill();cx.shadowBlur=0;
+    if(c===chosen){cx.strokeStyle='#d9f3ea';cx.beginPath();cx.arc(c.x,c.y,r*4,0,7);cx.stroke();}
+  }
+}
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;step(dt);paint();
+  if(chosen)card.textContent=chosen.name+'\nBorn of '+chosen.parents+' agreeing waves. '+Math.round(t-chosen.born)+' seconds old. '+(chosen.e>2?'Well fed.':chosen.e>0.8?'Getting hungry.':'Fading. Send it some waves.');
+  else if(t>msgUntil)card.textContent=folk.length?folk.length+' alive, '+gone.length+' remembered. Tap one to meet it.':gone.length?'The pond is quiet. '+gone.length+' remembered.':'';
+  requestAnimationFrame(loop);
+}
+cv.addEventListener('pointerdown',e=>{
+  const hit=folk.find(c=>Math.hypot(c.x-e.clientX,c.y-e.clientY)<22);
+  if(hit){chosen=hit;sing(hit.f,1.6,0.1);return;}
+  chosen=null;msgUntil=0;touched=true;drop(e.clientX,e.clientY);
+});
+document.getElementById('snd').onclick=e=>{
+  singing=!singing;try{audio=audio||new AudioContext();audio.resume();}catch(x){singing=false;}
+  e.target.textContent=singing?'Hush':'Let them sing';e.target.setAttribute('aria-pressed',singing);
+};
+document.getElementById('still').onclick=()=>{touched=true;pebbles=[];chosen=null;say('No new waves. What lives now is living on borrowed water.',6);};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
